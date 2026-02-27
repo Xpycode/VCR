@@ -1,26 +1,86 @@
-# Xcode
-*.xcodeproj/
+# === macOS ===
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# === Xcode ===
+*.xcodeproj/project.xcworkspace/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
 xcuserdata/
 DerivedData/
-*.xcworkspace/
-!*.xcworkspace/contents.xcworkspacedata
-
-# Build
 build/
+*.moved-aside
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+timeline.xctimeline
+playground.xcworkspace
+.build/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+
+# === Generated Xcode project (XcodeGen) ===
+*.xcodeproj/
+
+# === Swift Package Manager ===
+.swiftpm/
+Packages/
+Package.pins
+Package.resolved
+
+# === Build Outputs ===
+04_Exports/
+*.dmg
 *.app
+*.o
+*.a
 
-# macOS
-.DS_Store
-*.swp
-*~
+# === Bundled binaries (large, rebuild with bundle-ffmpeg.sh) ===
+01_Project/VCR/Resources/ffmpeg
+01_Project/VCR/Resources/ffprobe
+01_Project/VCR/Resources/lib/
 
-# Claude
+# === Debug / Profiling ===
+*.ips
+*.trace
+*.crash
+Instruments/
+
+# === Temporary / Planning Files ===
+*PLAN*.md
+*CHECKLIST*.md
+code-review*.md
+SESSION-LOG*.md
+fix-plan*.md
+*-addition.md
+TODO-*.md
+
+# === Claude / AI Tools ===
 .claude/
+.serena/
+.aider*
+.gemini*
 
-# Fastembed
+# === Fastembed ===
 .fastembed_cache/
 
-# Bundled binaries (large, rebuild with bundle-ffmpeg.sh)
-VCR/Resources/ffmpeg
-VCR/Resources/ffprobe
-VCR/Resources/lib/
+# === IDE ===
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
