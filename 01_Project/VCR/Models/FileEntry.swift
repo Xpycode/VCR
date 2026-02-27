@@ -1,12 +1,12 @@
 import Foundation
 
-struct FileEntry: Identifiable, Sendable {
+struct FileEntry: Identifiable, Sendable, Equatable {
     let id: UUID
     let file: VideoFile
     var scanResult: ScanResult?
     var scanProgress: ScanProgress?
     var isScanning: Bool
-    var repairJob: RepairJob?
+    var repairJobID: UUID?
 
     init(file: VideoFile) {
         self.id = file.id

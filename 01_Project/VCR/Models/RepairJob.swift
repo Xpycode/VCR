@@ -15,7 +15,7 @@ enum RepairJobStatus: Sendable, Equatable {
     case cancelled
 }
 
-struct RepairJob: Identifiable, Sendable {
+struct RepairJob: Identifiable, Sendable, Equatable {
     let id: UUID
     let fileID: UUID
     let sourceURL: URL

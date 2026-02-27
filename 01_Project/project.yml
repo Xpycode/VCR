@@ -43,3 +43,17 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
+
+  VCRTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: VCRTests
+    dependencies:
+      - target: VCR
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.simkuznetsov.VCRTests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/VCR.app/Contents/MacOS/VCR"
+        BUNDLE_LOADER: "$(TEST_HOST)"

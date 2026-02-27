@@ -10,8 +10,8 @@
 
 ## Current Position
 - **Funnel:** build
-- **Phase:** implementation
-- **Focus:** MVP implementation complete, testing needed
+- **Phase:** testing + polish
+- **Focus:** 16/20 code review issues fixed → real-world testing needed
 - **Status:** active
 - **Last updated:** 2026-02-27
 
@@ -21,29 +21,30 @@
 |--------|--------|------|
 | **Define** | done | Interview done, spec done, sibling audit done |
 | **Plan** | done | PLAN.md created with 5 waves |
-| **Build** | active | Waves 1-5 complete, 16 tasks done |
+| **Build** | active | MVP + fix plan complete, testing remaining |
 
 ## Phase Progress
 ```
-[#################...] 85% - All waves implemented, testing + polish remaining
+[##################..] 90% - All code complete, testing + polish remaining
 ```
 
 | Phase | Status | Tasks |
 |-------|--------|-------|
 | Discovery | done | Interview complete |
 | Planning | done | PLAN.md with 5 waves |
-| Implementation | done | Waves 1-5 complete |
+| Implementation | done | MVP waves 1-5 + fix plan waves 1-5 |
+| Reliability | done | 16/20 issues fixed (4 deferred low-priority) |
 | Polish | not started | Real-world testing, UI polish |
 
 ## Readiness
 
 | Dimension | Status | Notes |
 |-----------|--------|-------|
-| Features | WIP | Core scan+repair implemented, edge cases added |
+| Features | done | Core scan+repair, edge cases, all fixes applied |
 | UI/Polish | WIP | All views built, needs real-world testing |
-| Testing | not started | No test passes yet |
+| Testing | WIP | Test target created, regression tests TBD |
 | Docs | WIP | Directions set up, PLAN.md tracks progress |
-| Distribution | not started | Needs ffmpeg bundling, signing |
+| Distribution | not started | FFmpeg bundled, needs signing + notarization |
 
 ## Tech Stack
 - **Language:** Swift 6, strict concurrency
@@ -70,17 +71,22 @@ None.
 
 ## Resume
 
-**What was built (Waves 1-5):**
-- Wave 1: Project scaffold, models, BundledToolResolver
-- Wave 2: Scan engine (AVFoundation + FFmpeg + ScanCoordinator + ContainerInspection)
-- Wave 3: Repair engine (FFmpegRepairEngine + RepairQueueManager)
-- Wave 4: UI layer (MainViewModel + all views)
-- Wave 5: Edge cases + verification
+**What was built:**
+- MVP: 22 Swift files, dual-engine scan, repair queue, HSplitView + NSTableView UI
+- Fix plan: 16/20 issues fixed — cancellation, state correctness, async safety, UI logic
+- ProcessTracker + AppDelegate for clean quit
+- VCRTests target scaffolded
+
+**Deferred issues (low priority):**
+- #17: AVFoundation frame timeout blocking cooperative thread (needs offload to dispatch queue)
+- #18: `isUpdatingSelection` fragility (low risk in practice)
+- #19: SplitView autosave timing (cosmetic)
+- #20: Dynamic concurrency limit (user preference, not a bug)
 
 **Next steps:**
-- Bundle ffmpeg binary into the app
-- Real-world testing with corrupt files
-- UI polish and edge case handling
+- Write regression tests for fixed issues (settings, cancellation, repair status, isRemuxFixable)
+- Real-world testing with corrupt video files (use VideoCorruptor)
+- Manual smoke: cancel mid-scan, quit mid-repair, settings changes, second batch
 
 ---
 *Updated by Claude. Source of truth for project position.*

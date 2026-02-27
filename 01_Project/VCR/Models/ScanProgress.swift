@@ -8,7 +8,7 @@ enum ScanPhase: String, Sendable {
     case complete
 }
 
-struct ScanProgress: Sendable {
+struct ScanProgress: Sendable, Equatable {
     let currentFrame: Int
     let estimatedTotalFrames: Int?
     let phase: ScanPhase

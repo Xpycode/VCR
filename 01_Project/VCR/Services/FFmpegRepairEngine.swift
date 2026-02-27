@@ -117,7 +117,7 @@ final class FFmpegRepairEngine: @unchecked Sendable {
 
     // MARK: - Argument Building
 
-    private func buildArguments(for job: RepairJob) -> [String] {
+    func buildArguments(for job: RepairJob) -> [String] {
         var args: [String] = []
 
         // Global flags
@@ -283,10 +283,20 @@ final class FFmpegRepairEngine: @unchecked Sendable {
                 }
             }
 
+            // Store reference for cancellation BEFORE setting terminationHandler
+            self.processLock.lock()
+            self.currentProcess = process
+            self.processLock.unlock()
+
             process.terminationHandler = { [weak self] proc in
                 // Clean up readability handlers immediately to prevent further callbacks
                 outputPipe.fileHandleForReading.readabilityHandler = nil
                 errorPipe.fileHandleForReading.readabilityHandler = nil
+
+                // Clear process reference
+                self?.processLock.lock()
+                self?.currentProcess = nil
+                self?.processLock.unlock()
 
                 let wasCancelled = self?.isCancelling ?? false
 
@@ -306,11 +316,6 @@ final class FFmpegRepairEngine: @unchecked Sendable {
                     continuation.resume(throwing: RepairError.repairFailed(message))
                 }
             }
-
-            // Store reference for cancellation
-            self.processLock.lock()
-            self.currentProcess = process
-            self.processLock.unlock()
 
             do {
                 try process.run()
@@ -335,7 +340,7 @@ final class FFmpegRepairEngine: @unchecked Sendable {
     /// frame=  123 fps= 24.5 q=28.0 size=   1234kB time=00:01:23.45 bitrate= 123.4kbits/s speed=12.3x
     /// ```
     /// We extract the last occurrence of `time=` in the chunk to get the most recent position.
-    private static func parseTime(from output: String) -> TimeInterval? {
+    static func parseTime(from output: String) -> TimeInterval? {
         // Find the last time= in the chunk (chunks may contain multiple progress lines)
         guard let range = output.range(
             of: #"time=\s*(\d{2}):(\d{2}):(\d{2}\.\d+)"#,
@@ -354,7 +359,7 @@ final class FFmpegRepairEngine: @unchecked Sendable {
     }
 
     /// Converts "HH:MM:SS.ss" to `TimeInterval`.
-    private static func timeIntervalFromFFmpegTime(_ string: String) -> TimeInterval? {
+    static func timeIntervalFromFFmpegTime(_ string: String) -> TimeInterval? {
         let parts = string.split(separator: ":")
         guard parts.count == 3,
               let hours = Double(parts[0]),
@@ -368,7 +373,7 @@ final class FFmpegRepairEngine: @unchecked Sendable {
     }
 
     /// Formats seconds as "HH:MM:SS".
-    private static func formatTime(_ interval: TimeInterval) -> String {
+    static func formatTime(_ interval: TimeInterval) -> String {
         let totalSeconds = Int(interval)
         let hours = totalSeconds / 3600
         let minutes = (totalSeconds % 3600) / 60

@@ -26,9 +26,9 @@ actor ScanCoordinator {
 
     // MARK: - Concurrency Control
 
-    private var concurrencyLimit: Int = 2
+    private var concurrencyLimit: Int = max(2, ProcessInfo.processInfo.activeProcessorCount / 2)
     private var activeScanCount: Int = 0
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var waiters: [CheckedContinuation<Void, any Error>] = []
 
     // MARK: - Container Inspector Registry
 
@@ -74,7 +74,7 @@ actor ScanCoordinator {
         file: VideoFile,
         progress: @Sendable @escaping (ScanProgress) -> Void
     ) async throws -> ScanResult {
-        await acquireSlot()
+        try await acquireSlot()
         defer { releaseSlot() }
 
         let start = Date()
@@ -133,9 +133,10 @@ actor ScanCoordinator {
 
     /// Scans multiple files concurrently, capped by `concurrencyLimit`.
     ///
-    /// Uses a task group with a sliding window: starts `concurrencyLimit` tasks,
-    /// then adds one more each time a task completes (handled internally by
-    /// each `scan` call acquiring its own slot).
+    /// Uses a sliding-window pattern: seeds the task group with at most
+    /// `concurrencyLimit` tasks, then enqueues the next file as each task
+    /// completes. This bounds live task count to `concurrencyLimit` regardless
+    /// of how many files are dropped.
     func scanFiles(
         _ files: [VideoFile],
         progress: @escaping @Sendable (VideoFile, ScanProgress) -> Void
@@ -145,38 +146,53 @@ actor ScanCoordinator {
         return await withTaskGroup(of: ScanResult.self, returning: [ScanResult].self) { group in
             var results: [ScanResult] = []
             results.reserveCapacity(files.count)
+            var iterator = files.makeIterator()
 
-            for file in files {
+            // Seed the group with concurrencyLimit initial tasks
+            for _ in 0..<min(concurrencyLimit, files.count) {
+                guard let file = iterator.next() else { break }
                 group.addTask { [self] in
-                    do {
-                        return try await self.scan(file: file) { scanProgress in
-                            progress(file, scanProgress)
-                        }
-                    } catch {
-                        // Should not reach here since scan() catches internally,
-                        // but handle defensively
-                        return ScanResult(
-                            fileID: file.id,
-                            status: .errors,
-                            issues: [ScanIssue(
-                                type: .other,
-                                severity: .error,
-                                description: "Unexpected scan failure: \(error.localizedDescription)"
-                            )],
-                            metadata: nil,
-                            duration: 0,
-                            engineUsed: .avFoundation,
-                            isRemuxFixable: false
-                        )
+                    await self.scanFileOrError(file: file, progress: progress)
+                }
+            }
+
+            // As each task completes, enqueue the next file
+            for await result in group {
+                results.append(result)
+                if let file = iterator.next() {
+                    group.addTask { [self] in
+                        await self.scanFileOrError(file: file, progress: progress)
                     }
                 }
             }
 
-            for await result in group {
-                results.append(result)
-            }
-
             return results
+        }
+    }
+
+    /// Scans a single file, catching all errors to return a result (never throws).
+    private func scanFileOrError(
+        file: VideoFile,
+        progress: @escaping @Sendable (VideoFile, ScanProgress) -> Void
+    ) async -> ScanResult {
+        do {
+            return try await scan(file: file) { scanProgress in
+                progress(file, scanProgress)
+            }
+        } catch {
+            return ScanResult(
+                fileID: file.id,
+                status: .errors,
+                issues: [ScanIssue(
+                    type: .other,
+                    severity: .error,
+                    description: "Unexpected scan failure: \(error.localizedDescription)"
+                )],
+                metadata: nil,
+                duration: 0,
+                engineUsed: .avFoundation,
+                isRemuxFixable: false
+            )
         }
     }
 
@@ -278,15 +294,19 @@ actor ScanCoordinator {
     // MARK: - Concurrency Slot Management
 
     /// Acquires a concurrency slot. If at the limit, suspends until a slot opens.
-    private func acquireSlot() async {
+    /// Throws `CancellationError` if the waiting task is cancelled before a slot opens.
+    private func acquireSlot() async throws {
         if activeScanCount < concurrencyLimit {
             activeScanCount += 1
             return
         }
 
-        // At limit — park the caller until a slot opens
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            waiters.append(continuation)
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                waiters.append(continuation)
+            }
+        } onCancel: { [self] in
+            Task { await self.cancelNextWaiter() }
         }
         activeScanCount += 1
     }
@@ -298,5 +318,12 @@ actor ScanCoordinator {
             let next = waiters.removeFirst()
             next.resume()
         }
+    }
+
+    /// Resumes and removes the most recently added waiter with a CancellationError.
+    private func cancelNextWaiter() {
+        guard let index = waiters.indices.last else { return }
+        let waiter = waiters.remove(at: index)
+        waiter.resume(throwing: CancellationError())
     }
 }

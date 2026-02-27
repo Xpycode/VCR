@@ -200,7 +200,7 @@ actor FFmpegScanner {
         return parseProbeJSON(result.stdout)
     }
 
-    private nonisolated func parseProbeJSON(_ data: Data) -> VideoMetadata {
+    nonisolated func parseProbeJSON(_ data: Data) -> VideoMetadata {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return VideoMetadata(
                 videoCodec: nil, audioCodec: nil, resolution: nil,
@@ -613,72 +613,65 @@ actor FFmpegScanner {
     ) async throws {
         try Task.checkCancellation()
 
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            let process = Process()
-            process.executableURL = executableURL
-            process.arguments = arguments
-            process.standardInput = FileHandle.nullDevice
+        let process = Process()
+        process.executableURL = executableURL
+        process.arguments = arguments
+        process.standardInput = FileHandle.nullDevice
 
-            let stdoutPipe = Pipe()
-            let stderrPipe = Pipe()
-            process.standardOutput = stdoutPipe
-            process.standardError = stderrPipe
+        let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
 
-            // Real-time stderr processing.
-            stderrPipe.fileHandleForReading.readabilityHandler = { handle in
-                let data = handle.availableData
-                if !data.isEmpty {
-                    collector.processData(data)
-                }
+        // Real-time stderr processing.
+        stderrPipe.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if !data.isEmpty {
+                collector.processData(data)
             }
+        }
 
-            self.currentProcess = process
+        self.currentProcess = process
 
-            process.terminationHandler = { [weak self] proc in
-                // Stop the readability handlers.
-                stdoutPipe.fileHandleForReading.readabilityHandler = nil
-                stderrPipe.fileHandleForReading.readabilityHandler = nil
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                process.terminationHandler = { [weak self] proc in
+                    // Stop the readability handlers.
+                    stdoutPipe.fileHandleForReading.readabilityHandler = nil
+                    stderrPipe.fileHandleForReading.readabilityHandler = nil
 
-                // Process any remaining data.
-                let remainingData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-                if !remainingData.isEmpty {
-                    collector.processData(remainingData)
-                }
-                collector.flush()
+                    // Process any remaining data.
+                    let remainingData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+                    if !remainingData.isEmpty {
+                        collector.processData(remainingData)
+                    }
+                    collector.flush()
 
-                self?.currentProcess = nil
+                    self?.currentProcess = nil
 
-                if proc.terminationStatus == 0 {
-                    continuation.resume()
-                } else if proc.terminationReason == .uncaughtSignal {
-                    // Process was killed (e.g. by our cancel()).
-                    continuation.resume(throwing: ScannerError.cancelled)
-                } else {
-                    // Non-zero exit is expected when ffmpeg finds errors in the file.
-                    // The issues are already collected; treat as success.
-                    continuation.resume()
-                }
-            }
-
-            do {
-                try process.run()
-
-                // Monitor Task cancellation in a detached task.
-                Task.detached { [weak process] in
-                    while let p = process, p.isRunning {
-                        if Task.isCancelled {
-                            p.terminate()
-                            return
-                        }
-                        try? await Task.sleep(nanoseconds: 100_000_000) // 100ms
+                    if proc.terminationStatus == 0 {
+                        continuation.resume()
+                    } else if proc.terminationReason == .uncaughtSignal {
+                        // Process was killed (e.g. by our cancel()).
+                        continuation.resume(throwing: ScannerError.cancelled)
+                    } else {
+                        // Non-zero exit is expected when ffmpeg finds errors in the file.
+                        // The issues are already collected; treat as success.
+                        continuation.resume()
                     }
                 }
-            } catch {
-                stdoutPipe.fileHandleForReading.readabilityHandler = nil
-                stderrPipe.fileHandleForReading.readabilityHandler = nil
-                self.currentProcess = nil
-                continuation.resume(throwing: error)
+
+                do {
+                    try process.run()
+                } catch {
+                    stdoutPipe.fileHandleForReading.readabilityHandler = nil
+                    stderrPipe.fileHandleForReading.readabilityHandler = nil
+                    self.currentProcess = nil
+                    continuation.resume(throwing: error)
+                }
             }
+        } onCancel: {
+            process.terminate()
         }
     }
 
@@ -709,7 +702,7 @@ actor FFmpegScanner {
 
     // MARK: - Result Computation
 
-    private nonisolated func computeStatus(from issues: [ScanIssue]) -> ScanStatus {
+    nonisolated func computeStatus(from issues: [ScanIssue]) -> ScanStatus {
         if issues.contains(where: { $0.severity == .error }) {
             return .errors
         } else if issues.contains(where: { $0.severity == .warning }) {
@@ -721,8 +714,8 @@ actor FFmpegScanner {
 
     /// Returns `true` if all issues are container-level and can be fixed by remuxing
     /// (i.e. no bitstream/decode/truncation errors that require transcoding).
-    private nonisolated func computeIsRemuxFixable(from issues: [ScanIssue]) -> Bool {
-        guard !issues.isEmpty else { return true }
+    nonisolated func computeIsRemuxFixable(from issues: [ScanIssue]) -> Bool {
+        guard !issues.isEmpty else { return false }
 
         let transcodingRequired: Set<IssueType> = [
             .decodeError,
@@ -735,7 +728,7 @@ actor FFmpegScanner {
 
     // MARK: - Utilities
 
-    private nonisolated func parseRationalFrameRate(_ rational: String) -> Double? {
+    nonisolated func parseRationalFrameRate(_ rational: String) -> Double? {
         let parts = rational.split(separator: "/")
         guard parts.count == 2,
               let num = Double(parts[0]),

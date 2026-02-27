@@ -18,7 +18,7 @@ struct DropZoneView: View {
                 .foregroundStyle(.tertiary)
 
             if !viewModel.entries.isEmpty {
-                Text("Select a file from the sidebar to view details")
+                Text("Select a file from the list to view details")
                     .font(.subheadline)
                     .foregroundStyle(.tertiary)
                     .padding(.top, 4)

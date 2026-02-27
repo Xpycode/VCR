@@ -104,7 +104,7 @@ final class RepairQueueManager {
         failureCount = 0
         failedRepairs = []
         retryCount = [:]
-        currentIndex = 0
+        currentIndex = queue.firstIndex(where: { $0.status == .pending }) ?? queue.count
 
         preventSleep()
 
@@ -117,16 +117,9 @@ final class RepairQueueManager {
     func cancelAll() {
         isCancelled = true
         engine.cancel()
-
-        // Mark any in-flight job as cancelled.
-        if currentIndex < queue.count {
-            queue[currentIndex].status = .cancelled
-        }
-
         processingTask?.cancel()
         processingTask = nil
         allowSleep()
-
         repairState = .idle
         logger.info("Queue cancelled by user.")
     }
@@ -227,15 +220,12 @@ final class RepairQueueManager {
                     logger.info("Queue finished. \(self.successCount) succeeded, \(self.failureCount) failed.")
                 }
 
-                // Auto-reset to idle after 4 seconds.
+                // Auto-reset to idle after 4 seconds (only for fully successful runs).
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(for: .seconds(4))
                     guard let self else { return }
-                    switch self.repairState {
-                    case .completed, .completedWithFailures:
+                    if case .completed = self.repairState {
                         self.repairState = .idle
-                    default:
-                        break
                     }
                 }
                 return

@@ -31,7 +31,7 @@ struct ScanDetailView: View {
                 }
 
                 // 4. Repair Job Status (if queued)
-                if let job = entry.repairJob {
+                if let job = viewModel.repairJob(for: entry) {
                     repairJobSection(job)
                 }
             }
@@ -289,7 +289,7 @@ struct ScanDetailView: View {
 
     private func repairSection(_ result: ScanResult) -> some View {
         Group {
-            if entry.hasRepairableIssues && entry.repairJob == nil {
+            if entry.hasRepairableIssues && entry.repairJobID == nil {
                 VStack(alignment: .leading, spacing: 8) {
                     let recommended = result.isRemuxFixable ? RepairStrategy.remux : .transcode
                     Text("Recommended: \(strategyLabel(recommended))")

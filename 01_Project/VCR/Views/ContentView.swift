@@ -11,16 +11,38 @@ struct ContentView: View {
     @State private var isDropTargeted = false
 
     var body: some View {
-        NavigationSplitView {
-            FileListView(viewModel: viewModel)
-        } detail: {
-            if let entry = viewModel.selectedEntry {
-                ScanDetailView(entry: entry, viewModel: viewModel)
-            } else {
-                DropZoneView(viewModel: viewModel)
+        HSplitView {
+            // Left pane: file table + footer
+            VStack(spacing: 0) {
+                FileTableView(
+                    entries: viewModel.entries,
+                    selectedFileID: $viewModel.selectedFileID,
+                    onScan: { viewModel.scanEntry(id: $0) },
+                    onRemove: { viewModel.removeEntry(id: $0) },
+                    onQueueRepair: { id in
+                        if let entry = viewModel.entries.first(where: { $0.id == id }) {
+                            let strategy: RepairStrategy = entry.scanResult?.isRemuxFixable == true ? .remux : .transcode
+                            viewModel.queueRepair(for: id, strategy: strategy)
+                        }
+                    },
+                    onDropFiles: { viewModel.addFiles(urls: $0) }
+                )
+
+                fileListFooter
             }
+            .frame(minWidth: 250, idealWidth: 300, maxWidth: 500)
+
+            // Right pane: detail or drop zone
+            Group {
+                if let entry = viewModel.selectedEntry {
+                    ScanDetailView(entry: entry, viewModel: viewModel)
+                } else {
+                    DropZoneView(viewModel: viewModel)
+                }
+            }
+            .frame(minWidth: 400)
         }
-        .navigationSplitViewColumnWidth(min: 250, ideal: 300, max: 400)
+        .autosaveSplitView(named: "MainSplitView")
         .toolbar { toolbarContent }
         .safeAreaInset(edge: .bottom) { repairStatusBar }
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted, perform: handleDrop)
@@ -31,6 +53,29 @@ struct ContentView: View {
         } message: {
             Text(viewModel.toolError ?? "An unknown error occurred.")
         }
+    }
+
+    // MARK: - File List Footer
+
+    private var fileListFooter: some View {
+        HStack {
+            let count = viewModel.entries.count
+            Text("\(count) \(count == 1 ? "file" : "files")")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Spacer()
+
+            Button("Clear All") {
+                viewModel.removeAllEntries()
+            }
+            .font(.caption)
+            .buttonStyle(.borderless)
+            .disabled(viewModel.entries.isEmpty)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.bar)
     }
 
     // MARK: - Toolbar

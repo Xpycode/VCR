@@ -11,7 +11,7 @@ enum ScanEngine: String, Sendable {
     case ffmpeg
 }
 
-struct ScanResult: Identifiable, Sendable {
+struct ScanResult: Identifiable, Sendable, Equatable {
     let id: UUID
     let fileID: UUID
     let status: ScanStatus

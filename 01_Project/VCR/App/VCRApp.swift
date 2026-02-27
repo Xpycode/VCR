@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct VCRApp: App {
+    @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
+
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -13,5 +15,13 @@ struct VCRApp: App {
         Settings {
             SettingsView()
         }
+    }
+}
+
+// MARK: - App Delegate
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillTerminate(_ notification: Notification) {
+        ProcessTracker.shared.terminateAll()
     }
 }

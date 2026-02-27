@@ -53,16 +53,57 @@ final class MainViewModel {
     private let scanCoordinator = ScanCoordinator()
     private var scanTasks: [UUID: Task<Void, Never>] = [:]
     private let logger = Logger(subsystem: "com.simkuznetsov.VCR", category: "MainViewModel")
+    @ObservationIgnored
+    private nonisolated(unsafe) var settingsObserver: (any NSObjectProtocol)?
 
     // MARK: - Init
 
     init() {
+        // Hydrate settings from UserDefaults (written by SettingsView's @AppStorage)
+        let defaults = UserDefaults.standard
+        autoScanEnabled = defaults.object(forKey: "autoScanEnabled") as? Bool ?? true
+        if let raw = defaults.string(forKey: "outputMode"),
+           let mode = OutputMode(rawValue: raw) {
+            outputMode = mode
+        }
+        if let path = defaults.string(forKey: "customOutputFolder"), !path.isEmpty {
+            customOutputFolder = URL(fileURLWithPath: path)
+        }
+
         // Register container inspectors with the scan coordinator.
         Task {
             await scanCoordinator.registerInspector(ISOBMFFInspector())
         }
         // Validate that ffmpeg/ffprobe are available.
         toolError = BundledToolResolver.shared.validateRequiredTools()
+
+        // Observe UserDefaults changes (e.g. from Settings window)
+        settingsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let defaults = UserDefaults.standard
+                self.autoScanEnabled = defaults.object(forKey: "autoScanEnabled") as? Bool ?? true
+                if let raw = defaults.string(forKey: "outputMode"),
+                   let mode = OutputMode(rawValue: raw) {
+                    self.outputMode = mode
+                }
+                if let path = defaults.string(forKey: "customOutputFolder"), !path.isEmpty {
+                    self.customOutputFolder = URL(fileURLWithPath: path)
+                } else if self.outputMode == .customFolder {
+                    self.customOutputFolder = nil
+                }
+            }
+        }
+    }
+
+    deinit {
+        if let observer = settingsObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     // MARK: - File Management
@@ -234,29 +275,36 @@ final class MainViewModel {
                 self.logger.info("Scan complete for \(file.fileName, privacy: .public): \(result.status.rawValue, privacy: .public)")
 
             } catch {
-                if Task.isCancelled { return }
+                guard let idx = self.entries.firstIndex(where: { $0.id == id }) else {
+                    self.scanTasks.removeValue(forKey: id)
+                    self.updateIsScanning()
+                    return
+                }
 
-                guard let idx = self.entries.firstIndex(where: { $0.id == id }) else { return }
-                // Build an error result so the UI knows something went wrong.
-                let errorResult = ScanResult(
-                    fileID: id,
-                    status: .errors,
-                    issues: [
-                        ScanIssue(
-                            type: .other,
-                            severity: .error,
-                            description: "Scan failed: \(error.localizedDescription)"
-                        )
-                    ],
-                    metadata: nil,
-                    duration: 0,
-                    engineUsed: .avFoundation,
-                    isRemuxFixable: false
-                )
-                self.entries[idx].scanResult = errorResult
+                if !Task.isCancelled {
+                    // Build an error result so the UI knows something went wrong.
+                    let errorResult = ScanResult(
+                        fileID: id,
+                        status: .errors,
+                        issues: [
+                            ScanIssue(
+                                type: .other,
+                                severity: .error,
+                                description: "Scan failed: \(error.localizedDescription)"
+                            )
+                        ],
+                        metadata: nil,
+                        duration: 0,
+                        engineUsed: .avFoundation,
+                        isRemuxFixable: false
+                    )
+                    self.entries[idx].scanResult = errorResult
+                    self.logger.error("Scan failed for \(file.fileName, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                }
+
+                // Always clean up, whether cancelled or failed
                 self.entries[idx].isScanning = false
                 self.entries[idx].scanProgress = nil
-                self.logger.error("Scan failed for \(file.fileName, privacy: .public): \(error.localizedDescription, privacy: .public)")
             }
 
             self.scanTasks.removeValue(forKey: id)
@@ -303,7 +351,7 @@ final class MainViewModel {
         let entry = entries[index]
 
         // Don't queue if a repair job already exists for this entry.
-        guard entry.repairJob == nil else {
+        guard entry.repairJobID == nil else {
             logger.info("queueRepair: entry \(entryID) already has a repair job.")
             return
         }
@@ -317,14 +365,14 @@ final class MainViewModel {
         )
 
         repairQueue.addJob(job)
-        entries[index].repairJob = job
+        entries[index].repairJobID = job.id
         logger.info("Queued repair for \(entry.file.fileName, privacy: .public) → \(output.lastPathComponent, privacy: .public)")
     }
 
     /// Queue all files that have repairable issues and no existing repair job.
     func queueAllRepairs() {
         for entry in entries {
-            guard entry.hasRepairableIssues, entry.repairJob == nil else { continue }
+            guard entry.hasRepairableIssues, entry.repairJobID == nil else { continue }
 
             // Use remux when the scan says it can be remux-fixed; otherwise transcode.
             let strategy: RepairStrategy
@@ -341,6 +389,12 @@ final class MainViewModel {
     /// Start processing the repair queue.
     func startRepairs() {
         repairQueue.startProcessing()
+    }
+
+    /// Look up the live repair job for an entry from the queue.
+    func repairJob(for entry: FileEntry) -> RepairJob? {
+        guard let jobID = entry.repairJobID else { return nil }
+        return repairQueue.queue.first { $0.id == jobID }
     }
 
     // MARK: - Computed Properties
@@ -382,16 +436,19 @@ final class MainViewModel {
             folder = customOutputFolder ?? source.deletingLastPathComponent()
         }
 
+        // Collect URLs already reserved by in-flight repair jobs
+        let reservedURLs = Set(repairQueue.queue.map(\.outputURL))
+
         // Try _repaired first, then _repaired_1, _repaired_2, ...
         let candidate = folder.appendingPathComponent("\(baseName)_repaired.\(ext)")
-        if !FileManager.default.fileExists(atPath: candidate.path) {
+        if !FileManager.default.fileExists(atPath: candidate.path) && !reservedURLs.contains(candidate) {
             return candidate
         }
 
         var counter = 1
         while counter <= 100 {
             let numbered = folder.appendingPathComponent("\(baseName)_repaired_\(counter).\(ext)")
-            if !FileManager.default.fileExists(atPath: numbered.path) {
+            if !FileManager.default.fileExists(atPath: numbered.path) && !reservedURLs.contains(numbered) {
                 return numbered
             }
             counter += 1

@@ -54,14 +54,22 @@ struct BundledToolResolver: Sendable {
         process.standardError = Pipe() // discard stderr
 
         do {
-            try process.run()
-            process.waitUntilExit()
+            let output: String? = try await withCheckedThrowingContinuation { continuation in
+                process.terminationHandler = { _ in
+                    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                    let result = String(data: data, encoding: .utf8)?
+                        .components(separatedBy: .newlines)
+                        .first
+                    continuation.resume(returning: result)
+                }
 
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            guard let output = String(data: data, encoding: .utf8) else { return nil }
-
-            // First line of ffmpeg -version: "ffmpeg version N.N.N ..."
-            return output.components(separatedBy: .newlines).first
+                do {
+                    try process.run()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+            return output
         } catch {
             return nil
         }

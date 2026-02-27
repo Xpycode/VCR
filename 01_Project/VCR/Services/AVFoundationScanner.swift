@@ -329,7 +329,7 @@ actor AVFoundationScanner {
             frameCount += 1
             frameStartTime = Date()
 
-            // Report progress every 100 frames
+            // Report progress and yield every 100 frames
             if frameCount % 100 == 0 {
                 progressHandler(ScanProgress(
                     currentFrame: frameCount,
@@ -337,6 +337,7 @@ actor AVFoundationScanner {
                     phase: .analyzingVideo,
                     startTime: startTime
                 ))
+                await Task.yield()
             }
         }
 
@@ -448,6 +449,11 @@ actor AVFoundationScanner {
                 throw CancellationError()
             }
             sampleCount += 1
+
+            // Yield every 1000 buffers to avoid starving the cooperative thread pool
+            if sampleCount % 1000 == 0 {
+                await Task.yield()
+            }
         }
 
         if reader.status == .failed {
