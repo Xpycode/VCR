@@ -42,6 +42,10 @@ Packages/
 Package.pins
 Package.resolved
 
+# === CocoaPods / Carthage ===
+Pods/
+Carthage/Build/
+
 # === Build Outputs ===
 04_Exports/
 *.dmg
@@ -84,3 +88,9 @@ TODO-*.md
 *.swp
 *.swo
 *~
+
+# === Fastlane ===
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
