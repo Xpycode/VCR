@@ -41,8 +41,8 @@
 | Dimension | Status | Notes |
 |-----------|--------|-------|
 | Features | done | Core scan+repair, edge cases, all fixes applied |
-| UI/Polish | WIP | All views built, needs real-world testing |
-| Testing | WIP | Test target created, regression tests TBD |
+| UI/Polish | WIP | AppKitToolbarButtonStyle applied, more conventions pending |
+| Testing | WIP | 79 tests passing, regression tests TBD |
 | Docs | WIP | Directions set up, PLAN.md tracks progress |
 | Distribution | not started | FFmpeg bundled, needs signing + notarization |
 
@@ -75,7 +75,8 @@ None.
 - MVP: 22 Swift files, dual-engine scan, repair queue, HSplitView + NSTableView UI
 - Fix plan: 16/20 issues fixed — cancellation, state correctness, async safety, UI logic
 - ProcessTracker + AppDelegate for clean quit
-- VCRTests target scaffolded
+- VCRTests target scaffolded, 79 tests passing
+- UI polish: AppKitToolbarButtonStyle + `.borderless`/`.toolbarRole(.editor)` fix for native toolbar buttons
 
 **Deferred issues (low priority):**
 - #17: AVFoundation frame timeout blocking cooperative thread (needs offload to dispatch queue)
@@ -84,6 +85,7 @@ None.
 - #20: Dynamic concurrency limit (user preference, not a bug)
 
 **Next steps:**
+- Continue UI polish (remaining conventions from plan)
 - Write regression tests for fixed issues (settings, cancellation, repair status, isRemuxFixable)
 - Real-world testing with corrupt video files (use VideoCorruptor)
 - Manual smoke: cancel mid-scan, quit mid-repair, settings changes, second batch

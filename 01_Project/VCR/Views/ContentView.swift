@@ -44,6 +44,7 @@ struct ContentView: View {
         }
         .autosaveSplitView(named: "MainSplitView")
         .toolbar { toolbarContent }
+        .toolbarRole(.editor)
         .safeAreaInset(edge: .bottom) { repairStatusBar }
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted, perform: handleDrop)
         .alert("Tool Error", isPresented: toolErrorBinding) {
@@ -82,12 +83,17 @@ struct ContentView: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
+        ToolbarItemGroup(placement: .navigation) {
             Button {
                 openFilePanel()
             } label: {
-                Label("Add Files", systemImage: "plus")
+                Image(systemName: "plus")
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 16, height: 16)
             }
+            .help("Add Files")
+            .buttonStyle(AppKitToolbarButtonStyle(isOn: .constant(false)))
         }
 
         ToolbarItem(placement: .principal) {
@@ -98,24 +104,35 @@ struct ContentView: View {
         }
 
         ToolbarItemGroup(placement: .primaryAction) {
-            Button {
-                viewModel.scanAllPending()
-            } label: {
-                Label("Scan All", systemImage: "magnifyingglass")
-            }
-            .disabled(scanAllDisabled)
-            .help("Scan all pending files")
+            HStack(spacing: 8) {
+                Button {
+                    viewModel.scanAllPending()
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 16, height: 16)
+                }
+                .buttonStyle(AppKitToolbarButtonStyle(isOn: .constant(false)))
+                .disabled(scanAllDisabled)
+                .help("Scan all pending files")
 
-            Button {
-                viewModel.queueAllRepairs()
-                viewModel.startRepairs()
-            } label: {
-                Label("Repair All", systemImage: "wrench.and.screwdriver")
-            }
-            .disabled(repairAllDisabled)
-            .help("Queue and repair all files with issues")
+                Button {
+                    viewModel.queueAllRepairs()
+                    viewModel.startRepairs()
+                } label: {
+                    Image(systemName: "wrench.and.screwdriver")
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 16, height: 16)
+                }
+                .buttonStyle(AppKitToolbarButtonStyle(isOn: .constant(false)))
+                .disabled(repairAllDisabled)
+                .help("Queue and repair all files with issues")
 
-            repairQueueIndicator
+                repairQueueIndicator
+            }
+            .buttonStyle(.borderless)
         }
     }
 

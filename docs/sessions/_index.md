@@ -10,6 +10,7 @@ LLM-Directions - Documentation system for AI-assisted development
 
 | Date | Focus | Outcome | Log |
 |------|-------|---------|-----|
+| 2026-02-27e | AppKitToolbarButtonStyle | Custom toolbar ButtonStyle + .borderless/.toolbarRole(.editor) fix, 79 tests pass | [log](2026-02-27.md) |
 | 2026-02-27d | Unified fix plan execution (20 issues) | 16/20 issues fixed across 5 waves, 0 errors 0 warnings, ProcessTracker + AppDelegate added | [log](2026-02-27.md) |
 | 2026-02-27c | HSplitView + NSTableView UI overhaul | Replaced NavigationSplitView with HSplitView + NSTableView, split autosave, 0 errors | [log](2026-02-27.md) |
 | 2026-02-27b | FFmpeg verification + folder restructure | Verified ffmpeg bundling works, implemented Directions folder structure (01_Project, 02_Design, etc.) | [log](2026-02-27.md) |
