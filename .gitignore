@@ -1,0 +1,26 @@
+# Xcode
+*.xcodeproj/
+xcuserdata/
+DerivedData/
+*.xcworkspace/
+!*.xcworkspace/contents.xcworkspacedata
+
+# Build
+build/
+*.app
+
+# macOS
+.DS_Store
+*.swp
+*~
+
+# Claude
+.claude/
+
+# Fastembed
+.fastembed_cache/
+
+# Bundled binaries (large, rebuild with bundle-ffmpeg.sh)
+VCR/Resources/ffmpeg
+VCR/Resources/ffprobe
+VCR/Resources/lib/
